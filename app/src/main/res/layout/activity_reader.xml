@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:orientation="vertical" android:padding="12dp"
+ android:layout_width="match_parent" android:layout_height="match_parent">
+
+ <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+  <Button android:id="@+id/btnMinus" android:text="A-" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
+  <Button android:id="@+id/btnPlus" android:text="A+" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
+  <Button android:id="@+id/btnSpeak" android:text="قراءة" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
+  <Button android:id="@+id/btnStop" android:text="إيقاف" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
+ </LinearLayout>
+
+ <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+  <TextView android:id="@+id/tvText" android:textSize="22sp" android:textIsSelectable="true"
+   android:layout_width="match_parent" android:layout_height="wrap_content"/>
+ </ScrollView>
+
+ <Button android:id="@+id/btnSearch" android:text="بحث عن سؤال" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>
