@@ -8,8 +8,12 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 class TtsManager(context: Context) : TextToSpeech.OnInitListener {
-    private val tts = TextToSpeech(context.applicationContext, this)
     private val ready = AtomicBoolean(false)
+    private var pending: Pair<String, Boolean>? = null
+    private var closed = false
+    private var initFailed = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tts = TextToSpeech(context.applicationContext, this)
 
     @Volatile private var chunks: List<String> = emptyList()
     @Volatile private var idx = 0
@@ -18,7 +22,11 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     private var activeId: String? = null
     private var sequence = 0L
 
-    override fun onInit(status: Int) {
+    override fun onInit(status: Int) { handler.post { finishInit(status) } }
+
+    @Synchronized private fun finishInit(status: Int) {
+        if (closed) return
+        initFailed = status != TextToSpeech.SUCCESS
         ready.set(status == TextToSpeech.SUCCESS)
         if (ready.get()) {
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -26,11 +34,17 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 override fun onDone(utteranceId: String?) { complete(utteranceId, true) }
                 override fun onError(utteranceId: String?) { complete(utteranceId, false) }
             })
-        }
+            val request = pending
+            pending = null
+            if (request != null) {
+                if (request.second) speakLongText(request.first) else speakAuto(request.first)
+            }
+        } else pending = null
     }
 
     @Synchronized fun speakAuto(text: String) {
-        if (!ready.get()) return
+        if (closed || initFailed) return
+        if (!ready.get()) { pending = text to false; return }
         setLocale(text)
         chunkMode = false
         paused = false
@@ -40,7 +54,8 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     }
 
     @Synchronized fun speakLongText(text: String) {
-        if (!ready.get()) return
+        if (closed || initFailed) return
+        if (!ready.get()) { pending = text to true; return }
         setLocale(text)
         chunks = split(text, 280)
         idx = 0
@@ -53,7 +68,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     @Synchronized fun pause() { if (!ready.get()) return; paused = true; activeId = null; tts.stop() }
     @Synchronized fun resume() { if (!ready.get() || !chunkMode || !paused) return; paused = false; speakNext() }
     @Synchronized fun restart() { if (!ready.get() || !chunkMode) return; idx = 0; paused = false; activeId = null; tts.stop(); speakNext() }
-    @Synchronized fun stopAll() { if (!ready.get()) return; paused = false; chunkMode = false; activeId = null; tts.stop() }
+    @Synchronized fun stopAll() { pending = null; if (!ready.get()) return; paused = false; chunkMode = false; activeId = null; tts.stop() }
 
     fun isPaused() = paused
     fun isChunkMode() = chunkMode
@@ -100,5 +115,5 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         return out
     }
 
-    @Synchronized fun shutdown() { activeId = null; ready.set(false); chunkMode = false; try { tts.shutdown() } catch (_: Exception) {} }
+    @Synchronized fun shutdown() { closed = true; pending = null; activeId = null; ready.set(false); chunkMode = false; try { tts.shutdown() } catch (_: Exception) {} }
 }
