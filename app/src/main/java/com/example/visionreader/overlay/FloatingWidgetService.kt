@@ -62,12 +62,20 @@ class FloatingWidgetService : Service() {
                     MotionEvent.ACTION_MOVE -> { moved = true; params.x = lastX + (e.rawX - tx).toInt(); params.y = lastY + (e.rawY - ty).toInt(); wm.updateViewLayout(root, params); return true }
                     MotionEvent.ACTION_UP -> {
                         if(moved){
-                            val w = wm.currentWindowMetrics.bounds.width()
+                            val w = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                wm.currentWindowMetrics.bounds.width()
+                            } else {
+                                val metrics = android.util.DisplayMetrics()
+                                @Suppress("DEPRECATION")
+                                wm.defaultDisplay.getMetrics(metrics)
+                                metrics.widthPixels
+                            }
                             val bw = bubble.width.takeIf{it>0} ?: 48
                             params.x = if(params.x + bw/2 > w/2) (w - bw/3) else -(bw*2/3)
                             wm.updateViewLayout(root, params); show(false); return true
                         }
-                        return false
+                        v.performClick()
+                        return true
                     }
                 }
                 return false
