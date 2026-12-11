@@ -13,5 +13,6 @@ object ImageTextReader {
         recognizer.process(image)
             .addOnSuccessListener { onDone(it.text ?: "") }
             .addOnFailureListener { onDone("") }
+            .addOnCompleteListener { recognizer.close() }
     }
 }
