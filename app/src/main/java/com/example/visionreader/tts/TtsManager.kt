@@ -8,9 +8,10 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 class TtsManager(context: Context) : TextToSpeech.OnInitListener {
+    private val appContext = context.applicationContext
     private val ready = AtomicBoolean(false)
     private var pending: Pair<String, Boolean>? = null
-    private var closed = false
+    @Volatile private var closed = false
     private var initFailed = false
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val tts = TextToSpeech(context.applicationContext, this)
@@ -45,18 +46,18 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     @Synchronized fun speakAuto(text: String) {
         if (closed || initFailed) return
         if (!ready.get()) { pending = text to false; return }
-        setLocale(text)
         chunkMode = false
         paused = false
         activeId = null
         tts.stop()
+        if (!setLocale(text)) return
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u_${System.currentTimeMillis()}")
     }
 
     @Synchronized fun speakLongText(text: String) {
         if (closed || initFailed) return
         if (!ready.get()) { pending = text to true; return }
-        setLocale(text)
+        activeId = null
         chunks = split(text, 280)
         idx = 0
         paused = false
@@ -78,6 +79,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         if (idx >= chunks.size) { chunkMode = false; return }
         val part = chunks[idx].trim()
         if (part.isBlank()) { idx += 1; speakNext(); return }
+        if (!setLocale(part)) { paused = true; return }
         val id = "c_${++sequence}"
         activeId = id
         if (tts.speak(part, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
@@ -94,8 +96,25 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         speakNext()
     }
 
-    private fun setLocale(text: String) {
-        tts.language = if (LangUtil.isArabic(text)) Locale("ar") else Locale.US
+    private fun setLocale(text: String): Boolean {
+        val locale = if (LangUtil.isArabic(text)) Locale("ar") else Locale.US
+        val localVoices = tts.voices.orEmpty().filter {
+            it.locale.language == locale.language &&
+                !it.isNetworkConnectionRequired &&
+                !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+        }.sortedWith(compareByDescending<android.speech.tts.Voice> { it.locale == locale }
+            .thenByDescending { it.quality }.thenBy { it.name })
+        for (voice in localVoices) {
+            if (tts.setVoice(voice) == TextToSpeech.SUCCESS) return true
+        }
+        // Never send screen or document text to a network-dependent voice.
+        handler.post {
+            if (!closed) android.widget.Toast.makeText(appContext,
+                if (locale.language == "ar") "ثبّت صوتاً عربياً محلياً من إعدادات تحويل النص إلى كلام"
+                else "Install an offline English text-to-speech voice",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+        return false
     }
 
     private fun split(text: String, maxLen: Int): List<String> {
