@@ -97,14 +97,24 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     }
 
     private fun setLocale(text: String): Boolean {
-        val locale = if (LangUtil.isArabic(text)) Locale("ar") else Locale.US
+        val prefs = appContext.getSharedPreferences("reader_voice", Context.MODE_PRIVATE)
+        val language = prefs.getString("language", "auto")
+        val locale = when (language) {
+            "ar" -> Locale("ar")
+            "en" -> Locale.US
+            else -> if (LangUtil.isArabic(text)) Locale("ar") else Locale.US
+        }
+        tts.setSpeechRate(prefs.getFloat("rate", 1f).coerceIn(0.5f, 2f))
+        tts.setPitch(prefs.getFloat("pitch", 1f).coerceIn(0.5f, 2f))
         val localVoices = tts.voices.orEmpty().filter {
             it.locale.language == locale.language &&
                 !it.isNetworkConnectionRequired &&
                 !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
         }.sortedWith(compareByDescending<android.speech.tts.Voice> { it.locale == locale }
             .thenByDescending { it.quality }.thenBy { it.name })
-        for (voice in localVoices) {
+        val preferred = prefs.getString("voice_${locale.language}", null)
+        val orderedVoices = localVoices.sortedByDescending { it.name == preferred }
+        for (voice in orderedVoices) {
             if (tts.setVoice(voice) == TextToSpeech.SUCCESS) return true
         }
         // Never send screen or document text to a network-dependent voice.
