@@ -22,13 +22,14 @@ object DocTextReader {
     }
 
     private fun readPlain(context: Context, uri: Uri): String =
-        context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
 
     private fun readDocx(context: Context, uri: Uri): String {
         context.contentResolver.openInputStream(uri).use { ins ->
             if (ins == null) return ""
-            val doc = XWPFDocument(ins)
-            return doc.paragraphs.mapNotNull { it.text?.trim() }.filter { it.isNotBlank() }.joinToString("\n")
+            return XWPFDocument(ins).use { doc ->
+                doc.paragraphs.mapNotNull { it.text?.trim() }.filter { it.isNotBlank() }.joinToString("\n")
+            }
         }
     }
 
@@ -36,10 +37,9 @@ object DocTextReader {
         PDFBoxResourceLoader.init(context)
         context.contentResolver.openInputStream(uri).use { ins ->
             if (ins == null) return ""
-            val doc = PDDocument.load(ins)
-            val text = PDFTextStripper().getText(doc).trim()
-            doc.close()
-            return text
+            return PDDocument.load(ins).use { doc ->
+                PDFTextStripper().getText(doc).trim()
+            }
         }
     }
 }
